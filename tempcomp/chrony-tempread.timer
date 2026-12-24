@@ -1,0 +1,10 @@
+[Unit]
+Description=Periodic ambient fetch for chrony tempcomp
+
+[Timer]
+OnBootSec=5s
+OnUnitActiveSec=30s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,10 @@
+# Install: /etc/systemd/system/chrony-tempread.service (+ .timer)
+# Enable:  systemctl daemon-reload && systemctl enable --now chrony-tempread.timer
+[Unit]
+Description=Fetch ambient temperature for chrony tempcomp
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/chrony-tempread.sh

@@ -1,0 +1,16 @@
+# Install: /etc/systemd/system/ublox-galileo-fix.service
+# Enable: systemctl daemon-reload && systemctl enable ublox-galileo-fix.service
+# Can be removed once gpsd is upgraded to 3.24+.
+
+[Unit]
+Description=Post-init u-blox config: Galileo + NMEA 4.10 + MON-HW streaming
+After=gpsd.service
+Requires=gpsd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/ublox-galileo-fix.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

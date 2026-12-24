@@ -1,0 +1,30 @@
+# Install: /etc/systemd/system/ublox-baud-recover.service
+# Enable:  sudo systemctl daemon-reload && sudo systemctl enable ublox-baud-recover.service
+#
+# Wired into gpsd's boot ordering by
+# /etc/systemd/system/gpsd.service.d/ublox-baud-recover.conf — gpsd will
+# not start until this service has exited successfully.
+
+[Unit]
+Description=Recover u-blox UART1 baud rate if reset to factory by power loss
+ConditionPathExists=/dev/ttyAMA0
+# Run before gpsd opens the port; we need exclusive access to probe baud.
+# NOTE: only gpsd.service — the daemon is what opens /dev/ttyAMA0. Do NOT
+# add gpsd.socket here: the socket is Before=sockets.target, which is
+# Before=basic.target, which this unit is After= (default dependencies).
+# Before=gpsd.socket therefore creates an ordering cycle at boot, and
+# systemd resolves it by deleting the gpsd.socket start job — gpsd then
+# never starts. The socket only listens on /run/gpsd.sock + :2947 and
+# never touches the serial port; socket-activated starts of gpsd.service
+# still wait for this unit via the gpsd.service drop-in.
+Before=gpsd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/ublox-baud-recover.sh
+RemainAfterExit=yes
+# Don't block boot forever if the receiver is dead — fail loudly instead.
+TimeoutStartSec=30
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,24 @@
+# Install: /etc/systemd/system/cpufreq-performance.service
+# Enable:  systemctl daemon-reload && systemctl enable --now cpufreq-performance.service
+#
+# Pins the CPU frequency governor to `performance` (fixed 900 MHz on a
+# Raspberry Pi 2 B, the board this was measured on) instead of Raspberry Pi OS's default `ondemand` (600-900 MHz).
+# Frequency transitions add latency jitter to the PPS GPIO interrupt that
+# chrony's kernel-PPS and gpsd's SHM 1 timestamps depend on; a fixed clock
+# is the standard tweak for Pi stratum-1 servers. Reversible: disable the
+# unit and reboot (or write `ondemand` back to the same sysfs files).
+#
+# `force_turbo=1` in /boot/config.txt achieves the same at firmware level
+# but needs a reboot; this unit takes effect immediately.
+
+[Unit]
+Description=Pin CPU frequency governor to performance (lower PPS interrupt jitter)
+After=sysinit.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'for g in /sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_governor; do echo performance > "$g"; done'
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
