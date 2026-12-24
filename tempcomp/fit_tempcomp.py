@@ -42,6 +42,9 @@ import numpy as np
 MIN_BIN_SAMPLES = 20
 # A tracking sample is matched to the nearest temperature within this.
 MATCH_SECONDS = 60
+# Plausible sensor range in millidegrees (chrony-tempread.sh uses the same
+# defaults). Readings outside it, or not finite, are ignored.
+TEMP_MIN, TEMP_MAX = -40000.0, 85000.0
 
 
 def _open(path):
@@ -76,6 +79,7 @@ def read_log(logdir, name, value_columns):
 def pair_samples(tracking, temps, since=0.0):
     """(temperature, frequency ppm) for each tracking sample after `since`
     that has a temperature reading within MATCH_SECONDS."""
+    temps = [r for r in temps if math.isfinite(r[1]) and TEMP_MIN <= r[1] <= TEMP_MAX]
     times = [r[0] for r in temps]
     out = []
     for t, freq in tracking:
@@ -87,7 +91,7 @@ def pair_samples(tracking, temps, since=0.0):
             if 0 <= j < len(times) and abs(times[j] - t) <= MATCH_SECONDS:
                 if best is None or abs(times[j] - t) < abs(times[best] - t):
                     best = j
-        if best is not None:
+        if best is not None and math.isfinite(freq):
             out.append((temps[best][1], freq))
     return out
 
@@ -188,7 +192,8 @@ def main(argv=None):
     f.add_argument("--since", default="lut",
                    help="'lut' (default), 7d, 24h or an ISO time (UTC)")
     f.add_argument("--degree", default="auto", choices=["auto", "1", "2", "3"])
-    f.add_argument("--step", type=int, default=500,
+    f.add_argument("--step", type=int, default=500, choices=range(100, 5001),
+                   metavar="100..5000",
                    help="grid step in sensor units (default 500 = 0.5 °C)")
     f.add_argument("--min-hours", type=float, default=24,
                    help="refuse with less data than this after --since")

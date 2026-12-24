@@ -171,9 +171,11 @@ Environment=CHRONY_TEMPREAD_FILE=/sys/bus/w1/devices/28-*/temperature
 # or: Environment=CHRONY_TEMPREAD_URL=http://sensor.example/ambient-millidegrees
 ```
 
-The value must be a plain integer in millidegrees Celsius. A failed or
-garbled reading leaves the file untouched, so chrony keeps the last good
-value. Then point `tempcomp` in `30-logging.conf` at
+The value must be a plain integer in millidegrees Celsius, within
+−40000…85000 by default (`CHRONY_TEMPREAD_MIN`/`_MAX`); responses over 64
+bytes are refused. A failed, garbled or implausible reading leaves the file
+untouched, so chrony keeps the last good value: a bogus temperature would
+otherwise steer the clock. Use HTTPS if the sensor is on another host. Then point `tempcomp` in `30-logging.conf` at
 `/run/chrony-ambient` (see the table above) and keep `tracking tempcomp` in
 the `log` line.
 

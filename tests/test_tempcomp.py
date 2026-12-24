@@ -137,3 +137,83 @@ def test_tempread_keeps_the_last_value_on_garbage(tmp_path):
     tempread(tmp_path, "unavailable")
     assert out.read_text() == "20000"
     assert sorted(p.name for p in tmp_path.iterdir()) == ["chrony-ambient", "sensor"]
+
+
+@pytest.mark.parametrize("value", ["999999", "-41000", "85001", "1" * 40])
+def test_tempread_rejects_implausible_readings(tmp_path, value):
+    out = tmp_path / "chrony-ambient"
+    out.write_text("20000")
+    tempread(tmp_path, value)
+    assert out.read_text() == "20000"
+
+
+def test_tempread_bounds_a_huge_reading(tmp_path):
+    out = tmp_path / "chrony-ambient"
+    out.write_text("20000")
+    tempread(tmp_path, "2" * 1_000_000)
+    assert out.read_text() == "20000"
+
+
+def test_fit_ignores_implausible_temperatures():
+    # 100 s apart, so a dropped reading cannot borrow a neighbour's
+    temps = [(0.0, 5000.0), (100.0, float("nan")), (200.0, 9.9e12), (300.0, -50000.0)]
+    tracking = [(0.0, 0.1), (100.0, 0.2), (200.0, 0.3), (300.0, 0.4)]
+    assert ft.pair_samples(tracking, temps) == [(5000.0, 0.1)]
+
+
+def serve_once(raw):
+    """A one-shot HTTP server that sends `raw` and closes; returns its URL."""
+    import socket
+    import threading
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(4)
+
+    def run():
+        for _ in range(3):  # the script retries twice
+            try:
+                conn, _ = srv.accept()
+            except OSError:
+                return
+            conn.recv(4096)
+            try:
+                conn.sendall(raw)
+            except OSError:
+                pass  # the client stopped reading: expected for oversized bodies
+            conn.close()
+        srv.close()
+
+    threading.Thread(target=run, daemon=True).start()
+    return f"http://127.0.0.1:{srv.getsockname()[1]}/"
+
+
+def tempread_url(tmp_path, raw):
+    out = tmp_path / "chrony-ambient"
+    out.write_text("20000")
+    env = dict(os.environ, CHRONY_TEMPREAD_URL=serve_once(raw), CHRONY_TEMPREAD_OUT=str(out))
+    subprocess.run(["bash", str(SCRIPT)], env=env, check=True, timeout=60)
+    return out.read_text()
+
+
+def test_tempread_url_accepts_a_good_reading(tmp_path):
+    assert tempread_url(tmp_path, b"HTTP/1.0 200 OK\r\nContent-Length: 5\r\n\r\n21437") == "21437"
+
+
+def test_tempread_url_rejects_a_truncated_body(tmp_path):
+    # Content-Length promises 5 bytes, the connection drops after 3: "214"
+    # would be a plausible 0.2 °C, so the failed transfer must not count.
+    assert tempread_url(tmp_path, b"HTTP/1.0 200 OK\r\nContent-Length: 5\r\n\r\n214") == "20000"
+
+
+def test_tempread_url_rejects_an_oversized_body_without_length(tmp_path):
+    # 8 MB without Content-Length: refused, and never written out in full
+    assert tempread_url(tmp_path, b"HTTP/1.0 200 OK\r\n\r\n" + b"1" * 8_000_000) == "20000"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["chrony-ambient"]
+
+
+def test_tempread_file_rejects_an_oversized_file(tmp_path):
+    # 64 bytes of whitespace followed by a reading: never truncated into one
+    out = tmp_path / "chrony-ambient"
+    out.write_text("20000")
+    tempread(tmp_path, " " * 64 + "21437")
+    assert out.read_text() == "20000"

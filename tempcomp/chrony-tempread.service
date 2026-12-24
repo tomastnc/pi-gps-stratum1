@@ -8,3 +8,5 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/chrony-tempread.sh
+# Defence in depth: the script never writes more than 65 bytes.
+LimitFSIZE=4K
